@@ -6,6 +6,21 @@ using System.Text;
 using System.Web.Script.Serialization;
 
 namespace MonitorScaleTray {
+    internal sealed class RuntimeOptions {
+        public bool periodicPolling {get;set;}
+        public RuntimeOptions() {periodicPolling=true;}
+        public static RuntimeOptions Read(string path) {
+            if(!File.Exists(path)) return new RuntimeOptions();
+            var value=new JavaScriptSerializer().Deserialize<RuntimeOptions>(File.ReadAllText(path,Encoding.UTF8));
+            if(value==null) throw new InvalidDataException("运行选项为空。");
+            return value;
+        }
+        public void Save(string path) {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path+".tmp",new JavaScriptSerializer().Serialize(this),new UTF8Encoding(false));
+            if(File.Exists(path)) File.Replace(path+".tmp",path,path+".bak"); else File.Move(path+".tmp",path);
+        }
+    }
     public sealed class Configuration {
         public Dictionary<string,int> displays {get;set;}
         public Dictionary<string,string> devicePaths {get;set;}
@@ -26,6 +41,7 @@ namespace MonitorScaleTray {
     internal static class Store {
         public static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MonitorScaleTray");
         public static readonly string FilePath=Path.Combine(Folder,"config.json");
+        public static readonly string OptionsPath=Path.Combine(Folder,"options.json");
         public static Configuration Read(string path) {
             if(!File.Exists(path)) return new Configuration();
             var config=new JavaScriptSerializer().Deserialize<Configuration>(File.ReadAllText(path,Encoding.UTF8));

@@ -3,6 +3,7 @@
 *.log
 config.json
 appearance.json
+options.json
 tests/*results*.txt
 tests/diagnostics.txt
 tests/*.exe

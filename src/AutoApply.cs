@@ -28,6 +28,11 @@ namespace MonitorScaleTray {
             checksLeft--; nextCheck=checksLeft>0?clock().AddSeconds(4):DateTime.MaxValue;
             Check("事件后复查",false,true,false);
         }
+        public void Tick(bool periodicPolling,Action periodicRead) {
+            if(periodicPolling) periodicRead();
+            // Event followups keep running even when everyday polling is disabled.
+            Tick();
+        }
         public static bool NeedsApply(Configuration config,List<MonitorInfo> monitors) {
             return monitors.Any(m=> {
                 string key=Store.Match(config,m,monitors);

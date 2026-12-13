@@ -36,6 +36,7 @@ namespace MonitorScaleTray {
         readonly Control dispatcher=new Control();
         MainWindow window;
         Configuration config;
+        RuntimeOptions options;
         string signature="", lastNotice="";
         readonly AutoApply automatic;
         bool stopping;
@@ -44,9 +45,17 @@ namespace MonitorScaleTray {
         public List<MonitorInfo> Monitors=new List<MonitorInfo>();
         public string Status="等待检测显示器";
         public Configuration Config {get {return config;}}
+        public bool PeriodicPolling {get {return options.periodicPolling;}}
+        public void SetPeriodicPolling(bool enabled) {
+            var updated=new RuntimeOptions {periodicPolling=enabled};
+            updated.Save(Store.OptionsPath); options=updated;
+            Store.Log("每 2 秒读取缩放："+(enabled?"开启":"关闭"));
+        }
         const string RunKey="Software\\Microsoft\\Windows\\CurrentVersion\\Run";
         public TrayContext(bool show) {
             Theme.Initialize();
+            try {options=RuntimeOptions.Read(Store.OptionsPath);}
+            catch(Exception ex) {options=new RuntimeOptions(); Store.Log("读取运行选项失败，保留默认轮询："+ex.Message);}
             config=Store.Read(Store.FilePath); if(!File.Exists(Store.FilePath)) Store.Save(config,Store.FilePath);
             var handle=dispatcher.Handle;
             var menu=Theme.Menu();
@@ -94,14 +103,15 @@ namespace MonitorScaleTray {
         void Tick() {
             Theme.RefreshSystem();
             if(busy || stopping) return;
+            automatic.Tick(PeriodicPolling,PollMonitors);
+            if(window!=null && !window.IsDisposed) window.UpdateStatus();
+        }
+        void PollMonitors() {
             try {
                 string previous=signature;
                 ReadMonitors();
                 if(signature!=previous) automatic.Trigger("轮询检测到显示器切换");
             } catch(Exception ex) {Status="检测失败："+ex.Message; Store.Log(Status);}
-            // Retry even if the first query after wake-up failed or no display was active yet.
-            automatic.Tick();
-            if(window!=null && !window.IsDisposed) window.UpdateStatus();
         }
         public void Save(Configuration value) {Store.Save(value,Store.FilePath); config=value;}
         public void Apply(bool interactive,bool force=false,List<MonitorInfo> snapshot=null) {
@@ -170,6 +180,12 @@ namespace MonitorScaleTray {
             menu.Items.Add("全选",null,delegate {grid.SelectAll();});
             menu.Items.Add("批量缩放",null,delegate {try {BatchScale();} catch(Exception ex) {TrayContext.Error(ex);}});
             menu.Items.Add("系统显示设置",null,delegate {try {Process.Start("ms-settings:display");} catch(Exception ex) {TrayContext.Error(ex);}});
+            menu.Items.Add(new ToolStripSeparator());
+            var polling=new ToolStripMenuItem("每 2 秒读取缩放") {Checked=app.PeriodicPolling};
+            polling.ToolTipText="关闭仅停止日常轮询；启动、显示器变化、解锁、唤醒和事件后复查照常工作。";
+            polling.Click+=delegate {try {app.SetPeriodicPolling(!app.PeriodicPolling); polling.Checked=app.PeriodicPolling;} catch(Exception ex) {TrayContext.Error(ex);}};
+            menu.Items.Add(polling);
+            menu.Opening+=delegate {polling.Checked=app.PeriodicPolling;};
             menu.Items.Add(new ToolStripSeparator());
             foreach(string mode in new[]{"light","dark","auto"}) {
                 string choice=mode;
